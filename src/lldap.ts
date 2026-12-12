@@ -1,6 +1,6 @@
 import { config } from "./config_utils.ts";
-import { LldapConfig } from "./config_utils.ts";
-import { gql, GraphQLClient } from "https://esm.sh/graphql-request@6.1.0";
+import type { LldapConfig } from "./config_utils.ts";
+import { gql, GraphQLClient } from "graphql-request";
 import { timeout } from "./timeout_util.ts";
 
 export class AuthManager {
@@ -32,7 +32,7 @@ export class AuthManager {
     if (!res.ok) {
       throw new Error("Failed to login");
     }
-    const data = await res.json();
+    const data = await res.json() as { token: string };
     this.token = data.token;
   }
 
