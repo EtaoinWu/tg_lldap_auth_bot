@@ -1,5 +1,6 @@
-import { parse } from "https://esm.sh/yaml@2.4.1";
-import * as y from "https://esm.sh/yup@1.4.0";
+import { readFile } from "node:fs/promises";
+import { parse } from "yaml";
+import * as y from "yup";
 
 const configSchema = y.object({
   tg: y.object({
@@ -40,5 +41,5 @@ export type LldapConfig = Config["lldap_api"];
 export type TgConfig = Config["tg"];
 
 export const config: Config = await configSchema.validate(
-  parse(await Deno.readTextFile("./config.yaml")),
+  parse(await readFile("./config.yaml", "utf8")),
 );

@@ -1,0 +1,21 @@
+{
+  "name": "tg-lldap-auth-bot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/main.ts",
+    "check": "tsc",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "grammy": "^1.48.0",
+    "graphql": "^16",
+    "graphql-request": "^7.4.0",
+    "yaml": "^2.9.1",
+    "yup": "^1.7.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

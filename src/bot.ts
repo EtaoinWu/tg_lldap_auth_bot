@@ -1,7 +1,18 @@
-import { Bot, CommandContext, Context } from "grammy/mod.ts";
-import { config, TgConfig } from "./config_utils.ts";
+import { Bot, type CommandContext, type Context } from "grammy";
+import { config, type TgConfig } from "./config_utils.ts";
 import { getLldapClient } from "./lldap.ts";
-import { escapeHtml } from "https://deno.land/x/escape@1.4.2/mod.ts";
+
+const HTML_ESCAPES: Record<string, string> = {
+  '"': "&quot;",
+  "&": "&amp;",
+  "'": "&#39;",
+  "<": "&lt;",
+  ">": "&gt;",
+};
+
+function escapeHtml(str: string): string {
+  return str.replace(/["&'<>]/g, (c) => HTML_ESCAPES[c]);
+}
 
 type MyCtx = Context;
 
@@ -276,7 +287,7 @@ class AuthBot {
       }));
     } catch (err) {
       ctx.reply(`LLDAP server had an error. Please contact the administrator.`);
-      this.report_error(err);
+      this.report_error(err as Error);
     }
   }
 
