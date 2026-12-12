@@ -46,6 +46,53 @@ function json(body: unknown, status = 200) {
 
 const now = () => Math.floor(Date.now() / 1000);
 
+const HTML_TAGS = new Set([
+  "a", "b", "strong", "i", "em", "u", "ins", "s", "strike", "del", "span",
+  "tg-spoiler", "tg-emoji", "code", "pre", "blockquote",
+]);
+
+/**
+ * Parses Telegram's HTML formatting the way Telegram does and returns the
+ * text the reader sees. "<" must open a supported tag, tags must nest, and
+ * "&" starts an entity only when one follows; otherwise it is a plain "&".
+ */
+function parseTelegramHtml(text: string): string {
+  let shown = "";
+  const open: string[] = [];
+  for (let i = 0; i < text.length;) {
+    const rest = text.slice(i);
+    if (text[i] === "<") {
+      const tag = /^<(\/?)([^\s>\/]*)[^>]*>/.exec(rest);
+      const name = tag?.[2].toLowerCase() ?? "";
+      if (!tag || !HTML_TAGS.has(name)) {
+        throw new Error(`Unsupported start tag "${name}" at byte offset ${i}`);
+      }
+      if (tag[1] && open.pop() !== name) {
+        throw new Error(`Unmatched end tag at byte offset ${i}`);
+      }
+      if (!tag[1]) open.push(name);
+      i += tag[0].length;
+      continue;
+    }
+    const entity = /^&(lt|gt|amp|quot|#\d+|#x[0-9a-f]+);/i.exec(rest);
+    if (entity) {
+      const e = entity[1].toLowerCase();
+      shown += e === "lt" ? "<" : e === "gt" ? ">" : e === "amp" ? "&" : e === "quot" ? '"'
+        : String.fromCodePoint(e.startsWith("#x") ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
+      i += entity[0].length;
+      continue;
+    }
+    shown += text[i++];
+  }
+  if (open.length) throw new Error(`Can't find end tag corresponding to start tag "${open.pop()}"`);
+  return shown;
+}
+
+/** The text a Telegram user sees for a message the bot sent. */
+export function shownText(m: SentMessage): string {
+  return m.parse_mode === "HTML" ? parseTelegramHtml(m.text) : m.text;
+}
+
 const BOT_USER = {
   id: 123456,
   is_bot: true,
@@ -223,7 +270,14 @@ export class FakeTelegram {
       }
       case "sendMessage": {
         const chatId = Number(params.chat_id);
-        this.sent.push({ chat_id: chatId, text: params.text, parse_mode: params.parse_mode });
+        const message: SentMessage = { chat_id: chatId, text: params.text, parse_mode: params.parse_mode };
+        try {
+          shownText(message);
+        } catch (err) {
+          const description = `Bad Request: can't parse entities: ${(err as Error).message}`;
+          return json({ ok: false, error_code: 400, description }, 400);
+        }
+        this.sent.push(message);
         return ok({
           message_id: this.nextMessageId++,
           date: now(),
@@ -268,7 +322,7 @@ export class FakeLldap {
   lastLoginAt = 0;
   failCreateUser: string | null = null;
   private users = new Map<string, LldapUser>();
-  private groups = new Map<number, string>([[7, "members"], [9, "admins"]]);
+  private groups = new Map<number, string>([[7, "members"], [9, "admins"], [11, "fans"]]);
   private tokens = new Map<string, number>();
 
   constructor(

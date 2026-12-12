@@ -10,8 +10,11 @@ const HTML_ESCAPES: Record<string, string> = {
   ">": "&gt;",
 };
 
-function escapeHtml(str: string): string {
-  return str.replace(/["&'<>]/g, (c) => HTML_ESCAPES[c]);
+/** Builds a message for parse_mode HTML, escaping every value put into it. */
+function html(strings: TemplateStringsArray, ...values: unknown[]): string {
+  return strings.reduce((out, s, i) =>
+    out + String(values[i - 1]).replace(/["&'<>]/g, (c) => HTML_ESCAPES[c]) + s
+  );
 }
 
 type MyCtx = Context;
@@ -199,9 +202,8 @@ class AuthBot {
     const status = await this.auth_status(ctx);
     if (status.status === "privileged") {
       ctx.reply(
-        `You are privileged with level ${status.level} ` +
-          `in chat <b>${status.granting_chat_nickname}</b>`,
-          { parse_mode: "HTML" },
+        html`You are privileged with level ${status.level} in chat <b>${status.granting_chat_nickname}</b>`,
+        { parse_mode: "HTML" },
       );
     } else {
       ctx.reply("You are not privileged");
@@ -238,7 +240,7 @@ class AuthBot {
       const existing_user = await this.lldap_client.get_user_by_id(username);
       if (existing_user !== null) {
         ctx.reply(
-          `User <b>${username}</b> already exists.`,
+          html`User <b>${username}</b> already exists.`,
           { parse_mode: "HTML" },
         );
         return;
@@ -249,7 +251,7 @@ class AuthBot {
       );
       if (existing_connect !== null) {
         ctx.reply(
-          `This telegram account is already connected to user <b>${existing_connect}</b>.`,
+          html`This telegram account is already connected to user <b>${existing_connect}</b>.`,
           { parse_mode: "HTML" },
         );
         return;
@@ -257,11 +259,11 @@ class AuthBot {
       // register the user
       await this.lldap_client.create_user(user.id.toString(), username, email);
       ctx.reply(
-        `User <b>${username}</b> has been registered.\n\nPlease go to ${config.help_text.login_url} and use the "Reset Password" feature to set your password.`,
+        html`User <b>${username}</b> has been registered.\n\nPlease go to ${config.help_text.login_url} and use the "Reset Password" feature to set your password.`,
         { parse_mode: "HTML" },
       );
       this.report_message(
-        `User “${username}” has been registered by ${escapeHtml(user.first_name)}(${user.id}) in chat ${chat.id}`,
+        `User “${username}” has been registered by ${user.first_name}(${user.id}) in chat ${chat.id}`,
       )
       await Promise.all(this.config.authorized_chats.map(async (chat) => {
         console.log(chat);
@@ -280,8 +282,7 @@ class AuthBot {
         }
         await this.lldap_client.add_to_group(username, ldap_group);
         await ctx.reply(
-          `User <b>${username}</b> has been added to a group ` +
-            `because you are in chat <b>${chat.nickname}</b>`,
+          html`User <b>${username}</b> has been added to a group because you are in chat <b>${chat.nickname}</b>`,
           { parse_mode: "HTML" },
         );
       }));

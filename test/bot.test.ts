@@ -4,6 +4,7 @@ import {
   FakeLldap,
   FakeTelegram,
   type SentMessage,
+  shownText,
   startBot,
   type TgChat,
   type TgUser,
@@ -16,6 +17,8 @@ const LOG_CHAT = -1001;
 const MAIN_GROUP: TgChat = { id: -1002, type: "supergroup", title: "Main" };
 const ADMIN_GROUP: TgChat = { id: -1003, type: "supergroup", title: "Admins" };
 const LOUNGE: TgChat = { id: -1004, type: "supergroup", title: "Lounge" };
+const FAN_CLUB: TgChat = { id: -1005, type: "supergroup", title: "Fans" };
+const FAN_CLUB_NICKNAME = "Tom & Jerry's <Fan> Club";
 const STRANGER_GROUP: TgChat = { id: -1009, type: "group", title: "Elsewhere" };
 const LOGIN_URL = "https://login.example.test/";
 const LLDAP_USER = "bot-admin";
@@ -34,6 +37,7 @@ function botConfig(tg: FakeTelegram, lldap: FakeLldap) {
         { chat: MAIN_GROUP.id, nickname: "Main Group", ldap_group_id: 7 },
         { chat: ADMIN_GROUP.id, nickname: "Admin Group", ldap_group_id: 9 },
         { chat: LOUNGE.id, nickname: "Lounge" },
+        { chat: FAN_CLUB.id, nickname: FAN_CLUB_NICKNAME, ldap_group_id: 11 },
       ],
       // restricted and left are left to their default (-1)
       member_types: { creator: 3, administrator: 2, member: 1, kicked: 0 },
@@ -289,14 +293,35 @@ describe("running bot", () => {
       expect(lldap.userIds()).toEqual([]);
     });
 
-    test("the log message HTML-escapes the sender's name, though it is sent as plain text", async () => {
-      const tom: TgUser = { id: 1002, is_bot: false, first_name: `Tom & 'Jerry' "TJ" <3` };
+  });
+
+  describe("names containing &, quotes and <>", () => {
+    test("the log message shows the sender's name as written", async () => {
+      const tom: TgUser = { id: 1002, is_bot: false, first_name: `Tom & 'Jerry' "TJ" <3 &amp;` };
       tg.setMember(LOUNGE, tom, "member");
       const sent = await tg.exchange(tom, dm(tom), "/register tom tom@example.com", 2);
-      expect(sent.filter((m) => m.chat_id === LOG_CHAT)).toEqual([{
-        chat_id: LOG_CHAT,
-        text: "User “tom” has been registered by Tom &amp; &#39;Jerry&#39; &quot;TJ&quot; &lt;3(1002) in chat 1002",
-      }]);
+      expect(sent.filter((m) => m.chat_id === LOG_CHAT).map(shownText)).toEqual([
+        `User “tom” has been registered by Tom & 'Jerry' "TJ" <3 &amp;(1002) in chat 1002`,
+      ]);
+    });
+
+    test("/mystatus shows a chat nickname as written", async () => {
+      tg.setMember(FAN_CLUB, alice, "administrator");
+      const sent = await tg.exchange(alice, FAN_CLUB, "/mystatus", 1);
+      expect(sent.map(shownText)).toEqual([
+        "You are privileged with level 2 in chat Tom & Jerry's <Fan> Club",
+      ]);
+    });
+
+    test("registration shows the nickname of the chat that granted a group as written", async () => {
+      tg.setMember(FAN_CLUB, alice, "member");
+      const sent = await tg.exchange(alice, dm(alice), "/register alice alice@example.com", 3);
+      expect(sent.filter((m) => m.chat_id === alice.id).map(shownText).sort()).toEqual([
+        "User alice has been added to a group because you are in chat Tom & Jerry's <Fan> Club",
+        "User alice has been registered.\n\n" +
+          'Please go to https://login.example.test/ and use the "Reset Password" feature to set your password.',
+      ]);
+      expect(lldap.user("alice")?.groups).toEqual([11]);
     });
   });
 });
